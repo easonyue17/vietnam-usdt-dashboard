@@ -257,4 +257,61 @@ k4.metric(
 # =========================
 
 st.subheader(
- 
+    "Liquidity"
+)
+
+l1, l2 = st.columns(2)
+
+l1.metric(
+    "Buy Liquidity",
+    f"{buy_liquidity:,.0f}"
+)
+
+l2.metric(
+    "Sell Liquidity",
+    f"{sell_liquidity:,.0f}"
+)
+
+# =========================
+# VWAP
+# =========================
+
+st.subheader(
+    "Buy VWAP"
+)
+
+buy_df = pd.DataFrame({
+    "Size":[
+        "10K",
+        "50K",
+        "100K",
+        "300K",
+        "500K"
+    ],
+    "VWAP":buy_vwaps
+})
+
+st.dataframe(
+    buy_df,
+    use_container_width=True
+)
+
+st.subheader(
+    "Sell VWAP"
+)
+
+sell_df = pd.DataFrame({
+    "Size":[
+        "10K",
+        "50K",
+        "100K",
+        "300K",
+        "500K"
+    ],
+    "VWAP":sell_vwaps
+})
+
+st.dataframe(
+    sell_df,
+    use_container_width=True
+)
