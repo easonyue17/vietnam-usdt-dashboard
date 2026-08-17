@@ -7,9 +7,9 @@ st.set_page_config(
     layout="wide"
 )
 
-# ----------------------------------------
-# FX
-# ----------------------------------------
+# =========================
+# USD/VND
+# =========================
 
 @st.cache_data(ttl=300)
 def get_usdvnd():
@@ -17,11 +17,14 @@ def get_usdvnd():
     try:
 
         r = requests.get(
-            "https://open.er-api.com/v6/latest/USD"
+            "https://open.er-api.com/v6/latest/USD",
+            timeout=15
         )
 
+        data = r.json()
+
         return float(
-            r.json()["rates"]["VND"]
+            data["rates"]["VND"]
         )
 
     except:
@@ -29,9 +32,9 @@ def get_usdvnd():
         return None
 
 
-# ----------------------------------------
+# =========================
 # Binance P2P
-# ----------------------------------------
+# =========================
 
 @st.cache_data(ttl=60)
 def get_ads(side):
@@ -49,33 +52,57 @@ def get_ads(side):
         "rows": 50
     }
 
-    r = requests.post(
-        url,
-        json=payload,
-        timeout=20
-    )
+    headers = {
+        "User-Agent":
+        "Mozilla/5.0"
+    }
 
-    data = r.json()["data"]
+    try:
 
-    ads = []
+        r = requests.post(
+            url,
+            json=payload,
+            headers=headers,
+            timeout=20
+        )
 
-    for row in data:
+        result = r.json()
 
-        ads.append({
-            "price": float(
-                row["adv"]["price"]
-            ),
-            "amount": float(
-                row["adv"]["surplusAmount"]
-            )
-        })
+        if "data" not in result:
+            return []
 
-    return ads
+        ads = []
+
+        for row in result["data"]:
+
+            try:
+
+                ads.append({
+                    "price":
+                    float(
+                        row["adv"]["price"]
+                    ),
+
+                    "amount":
+                    float(
+                        row["adv"][
+                            "surplusAmount"
+                        ]
+                    )
+                })
+
+            except:
+                pass
+
+        return ads
+
+    except:
+        return []
 
 
-# ----------------------------------------
+# =========================
 # VWAP
-# ----------------------------------------
+# =========================
 
 def calculate_vwap(
         ads,
@@ -83,7 +110,7 @@ def calculate_vwap(
 
     remain = target_size
 
-    total_notional = 0
+    notional = 0
 
     for ad in ads:
 
@@ -92,7 +119,7 @@ def calculate_vwap(
             ad["amount"]
         )
 
-        total_notional += (
+        notional += (
             qty *
             ad["price"]
         )
@@ -104,36 +131,35 @@ def calculate_vwap(
 
     filled = target_size - remain
 
-    if filled <= 0:
+    if filled == 0:
         return None
 
     return round(
-        total_notional / filled,
+        notional / filled,
         2
     )
 
 
-# ----------------------------------------
+# =========================
 # DATA
-# ----------------------------------------
+# =========================
 
 buy_ads = get_ads("BUY")
 sell_ads = get_ads("SELL")
 
+if len(buy_ads) == 0:
+    st.error(
+        "Unable to load Binance BUY data"
+    )
+    st.stop()
+
+if len(sell_ads) == 0:
+    st.error(
+        "Unable to load Binance SELL data"
+    )
+    st.stop()
+
 usdvnd = get_usdvnd()
-
-top_buy = buy_ads[0]["price"]
-top_sell = sell_ads[0]["price"]
-
-buy_liquidity = sum(
-    ad["amount"]
-    for ad in buy_ads
-)
-
-sell_liquidity = sum(
-    ad["amount"]
-    for ad in sell_ads
-)
 
 sizes = [
     10000,
@@ -143,202 +169,92 @@ sizes = [
     500000
 ]
 
-buy_vwaps = [
-    calculate_vwap(
-        buy_ads,
-        size
-    )
-    for size in sizes
-]
+buy_vwaps = []
 
-sell_vwaps = [
-    calculate_vwap(
-        sell_ads,
-        size
+for size in sizes:
+
+    buy_vwaps.append(
+        calculate_vwap(
+            buy_ads,
+            size
+        )
     )
-    for size in sizes
-]
+
+sell_vwaps = []
+
+for size in sizes:
+
+    sell_vwaps.append(
+        calculate_vwap(
+            sell_ads,
+            size
+        )
+    )
+
+top_buy = buy_ads[0]["price"]
+top_sell = sell_ads[0]["price"]
+
+buy_liquidity = sum(
+    x["amount"]
+    for x in buy_ads
+)
+
+sell_liquidity = sum(
+    x["amount"]
+    for x in sell_ads
+)
 
 mid_price = (
     top_buy +
     top_sell
 ) / 2
 
-premium = round(
-    (
-        mid_price /
-        usdvnd
-        - 1
-    ) * 100,
-    2
-)
+premium = None
 
-benchmark_300k = round(
-    (
-        buy_vwaps[3]
-        +
-        sell_vwaps[3]
-    ) / 2,
-    2
-)
+if usdvnd:
 
-benchmark_500k = round(
-    (
-        buy_vwaps[4]
-        +
-        sell_vwaps[4]
-    ) / 2,
-    2
-)
+    premium = round(
+        (
+            mid_price
+            / usdvnd
+            - 1
+        ) * 100,
+        2
+    )
 
-# ----------------------------------------
-# HEADER
-# ----------------------------------------
+# =========================
+# UI
+# =========================
 
 st.title(
     "🇻🇳 Vietnam USDT/VND Dashboard"
 )
 
-st.caption(
-    "Binance P2P Benchmark"
-)
+k1, k2, k3, k4 = st.columns(4)
 
-# ----------------------------------------
-# KPI
-# ----------------------------------------
-
-c1, c2, c3, c4 = st.columns(4)
-
-c1.metric(
+k1.metric(
     "USD/VND",
     f"{usdvnd:,.0f}"
 )
 
-c2.metric(
+k2.metric(
     "Best Buy",
     f"{top_buy:,.0f}"
 )
 
-c3.metric(
+k3.metric(
     "Best Sell",
     f"{top_sell:,.0f}"
 )
 
-c4.metric(
-    "Premium",
-    f"{premium}%"
+k4.metric(
+    "Premium %",
+    f"{premium:.2f}%"
 )
 
-# ----------------------------------------
-# OTC BENCHMARK
-# ----------------------------------------
+# =========================
+# Liquidity
+# =========================
 
 st.subheader(
-    "OTC Benchmark"
-)
-
-b1, b2 = st.columns(2)
-
-b1.metric(
-    "300K Benchmark",
-    f"{benchmark_300k:,.0f}"
-)
-
-b2.metric(
-    "500K Benchmark",
-    f"{benchmark_500k:,.0f}"
-)
-
-# ----------------------------------------
-# LIQUIDITY
-# ----------------------------------------
-
-st.subheader(
-    "Liquidity"
-)
-
-l1, l2 = st.columns(2)
-
-l1.metric(
-    "Buy Side Liquidity",
-    f"{buy_liquidity:,.0f} USDT"
-)
-
-l2.metric(
-    "Sell Side Liquidity",
-    f"{sell_liquidity:,.0f} USDT"
-)
-
-# ----------------------------------------
-# VWAP TABLES
-# ----------------------------------------
-
-buy_df = pd.DataFrame({
-    "Size": [
-        "10K",
-        "50K",
-        "100K",
-        "300K",
-        "500K"
-    ],
-    "Buy VWAP": buy_vwaps
-})
-
-sell_df = pd.DataFrame({
-    "Size": [
-        "10K",
-        "50K",
-        "100K",
-        "300K",
-        "500K"
-    ],
-    "Sell VWAP": sell_vwaps
-})
-
-col1, col2 = st.columns(2)
-
-with col1:
-
-    st.subheader(
-        "Buy Side VWAP"
-    )
-
-    st.dataframe(
-        buy_df,
-        use_container_width=True
-    )
-
-with col2:
-
-    st.subheader(
-        "Sell Side VWAP"
-    )
-
-    st.dataframe(
-        sell_df,
-        use_container_width=True
-    )
-
-# ----------------------------------------
-# NOTES
-# ----------------------------------------
-
-st.subheader(
-    "Benchmark Methodology"
-)
-
-st.markdown("""
-**Benchmark Formula**
-
-300K Benchmark
-
-(Buy VWAP 300K + Sell VWAP 300K) / 2
-
-500K Benchmark
-
-(Buy VWAP 500K + Sell VWAP 500K) / 2
-
-Premium Formula
-
-USDT/VND ÷ USD/VND - 1
-""")
+ 
