@@ -299,4 +299,46 @@ col1, col2 = st.columns(2)
 
 with col1:
 
-    st.
+    st.subheader(
+        "Buy Side VWAP"
+    )
+
+    st.dataframe(
+        buy_df,
+        use_container_width=True
+    )
+
+with col2:
+
+    st.subheader(
+        "Sell Side VWAP"
+    )
+
+    st.dataframe(
+        sell_df,
+        use_container_width=True
+    )
+
+# ----------------------------------------
+# NOTES
+# ----------------------------------------
+
+st.subheader(
+    "Benchmark Methodology"
+)
+
+st.markdown("""
+**Benchmark Formula**
+
+300K Benchmark
+
+(Buy VWAP 300K + Sell VWAP 300K) / 2
+
+500K Benchmark
+
+(Buy VWAP 500K + Sell VWAP 500K) / 2
+
+Premium Formula
+
+USDT/VND ÷ USD/VND - 1
+""")
